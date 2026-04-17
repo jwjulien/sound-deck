@@ -38,12 +38,14 @@ class StreamDeckSoundBoard:
             self.config = yaml.safe_load(f)
 
         self.pages = self.config.get('pages', [])
-        self.current_page = 0
+        self.current_page = 0 # Default, might be overridden by state load
 
         # --- Audio State ---
         self.volume = 0.7
         self.track_volumes = {}
         self.state_file = "soundboard_state.json"
+
+        # Load state after self.pages is populated so we can check page bounds
         self._load_state()
 
         self.active_playback = {}
@@ -77,14 +79,21 @@ class StreamDeckSoundBoard:
                     state = json.load(f)
                     self.volume = state.get('master_volume', 0.7)
                     self.track_volumes = state.get('track_volumes', {})
-                print("Loaded saved volume state.")
+
+                    # Safely load the saved page
+                    saved_page = state.get('current_page', 0)
+                    if 0 <= saved_page < len(self.pages):
+                        self.current_page = saved_page
+
+                print("Loaded saved state.")
             except Exception as e:
                 print(f"Could not load state file: {e}")
 
     def _save_state(self):
         state = {
             'master_volume': self.volume,
-            'track_volumes': self.track_volumes
+            'track_volumes': self.track_volumes,
+            'current_page': self.current_page
         }
         try:
             with open(self.state_file, 'w') as f:
@@ -132,19 +141,20 @@ class StreamDeckSoundBoard:
             else:
                 self.stop_held = False
                 if not self.chord_action_taken:
-                    pygame.mixer.stop()
-                    self.active_playback.clear()
-                self.update_page_display()
+                    pygame.mixer.fadeout(1000)
             return
 
         if key == 10 and state:   # Prev Page
             if self.current_page > 0:
                 self.current_page -= 1
                 self.update_page_display()
+                self._save_state() # Save state on page change
+
         elif key == 11 and state: # Next Page
             if self.current_page < len(self.pages) - 1:
                 self.current_page += 1
                 self.update_page_display()
+                self._save_state() # Save state on page change
 
         elif key == 13: # Vol Down
             if state:
@@ -241,10 +251,7 @@ class StreamDeckSoundBoard:
         track_id = (self.current_page, key_index)
         if track_id in self.active_playback:
             for instance in self.active_playback[track_id]:
-                instance['channel'].stop()
-            del self.active_playback[track_id]
-            self.render_and_update_key(key_index, progress=0.0)
-            self.render_and_update_key(12)
+                instance['channel'].fadeout(1000)
 
     # --- RENDERING & UI ---
 
@@ -278,7 +285,7 @@ class StreamDeckSoundBoard:
             if track_path:
                 display_vol = self.track_volumes.get(track_path, 1.0)
 
-        if key_index == 10: # Prev Page Target
+        if key_index == 10:
             is_disabled = (self.current_page == 0)
             color = "#1a1a1a" if is_disabled else "#333333"
             if is_disabled:
@@ -288,7 +295,7 @@ class StreamDeckSoundBoard:
                 target_title = self.pages[target_idx].get('title', f'Pg {target_idx + 1}')
                 label = f"<\n{target_title}"
 
-        elif key_index == 11: # Next Page Target
+        elif key_index == 11:
             is_disabled = (self.current_page == len(self.pages) - 1)
             color = "#1a1a1a" if is_disabled else "#333333"
             if is_disabled:
