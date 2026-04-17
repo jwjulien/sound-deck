@@ -1,0 +1,6 @@
+.venv/
+*.pyc
+
+# Files used for testing.
+sounds/
+config.yaml
