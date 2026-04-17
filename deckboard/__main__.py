@@ -59,7 +59,8 @@ class StreamDeckSoundBoard:
 
         # --- Input Modifiers & Chording ---
         self.stop_held = False
-        self.chord_action_taken = False
+        self.stop_action_taken = False
+        self.volume_action_taken = False
         self.held_sound_keys = set()
 
         # --- Volume Auto-Repeat State ---
@@ -137,10 +138,10 @@ class StreamDeckSoundBoard:
         if key == 12: # STOP
             if state:
                 self.stop_held = True
-                self.chord_action_taken = False
+                self.stop_action_taken = False
             else:
                 self.stop_held = False
-                if not self.chord_action_taken:
+                if not self.stop_action_taken:
                     pygame.mixer.fadeout(1000)
             return
 
@@ -176,18 +177,19 @@ class StreamDeckSoundBoard:
 
         elif key < 10: # Sound Buttons
             if state:
+                self.volume_action_taken = False
                 track_path = self._get_track_path(key)
                 if track_path:
                     self.held_sound_keys.add(key)
                     self.render_and_update_key(13)
                     self.render_and_update_key(14)
-
+            else:
                 if self.stop_held:
                     self.stop_specific_sound(key)
-                    self.chord_action_taken = True
-                else:
+                    self.stop_action_taken = True
+                elif not self.volume_action_taken:
                     self.play_sound(key)
-            else:
+
                 self.held_sound_keys.discard(key)
                 self.render_and_update_key(13)
                 self.render_and_update_key(14)
@@ -200,6 +202,7 @@ class StreamDeckSoundBoard:
                     current_vol = self.track_volumes.get(track_path, 1.0)
                     new_vol = max(0.0, min(1.0, current_vol + delta))
                     self.track_volumes[track_path] = new_vol
+                    self.volume_action_taken = True
 
                     if track_path in self.sound_cache:
                         self.sound_cache[track_path].set_volume(new_vol)
