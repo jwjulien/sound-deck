@@ -4,3 +4,4 @@
 # Files used for testing.
 sounds/
 config.yaml
+soundboard_state.json
